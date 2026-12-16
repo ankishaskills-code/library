@@ -1,0 +1,48 @@
+# Production-style stack on a single VPS. Usage (see docs/DEPLOYMENT.md):
+#   cp .env.example .env   # fill secrets; set POSTGRES_PASSWORD and matching DATABASE URLs (host "db")
+#   docker compose up -d db
+#   docker compose run --rm migrate
+#   docker compose up -d web worker
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: granth
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: postgres
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U granth"]
+      interval: 10s
+      retries: 10
+    # not published to the host: only the app containers can reach it
+
+  migrate:
+    build: .
+    env_file: .env
+    command: ["npm", "run", "db:migrate"]
+    depends_on: { db: { condition: service_healthy } }
+    profiles: ["tools"]
+
+  web:
+    build: .
+    image: granth:latest
+    restart: unless-stopped
+    env_file: .env
+    ports: ["127.0.0.1:3000:3000"]   # Nginx/Caddy on the host terminates TLS
+    volumes: [appdata:/data]
+    depends_on: { db: { condition: service_healthy } }
+
+  worker:
+    image: granth:latest
+    restart: unless-stopped
+    env_file: .env
+    command: ["npm", "run", "worker"]
+    volumes: [appdata:/data]
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck: { disable: true }
+
+volumes:
+  pgdata:
+  appdata:
