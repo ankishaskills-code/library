@@ -19,7 +19,7 @@ services:
     # not published to the host: only the app containers can reach it
 
   migrate:
-    build: .
+    image: granth:latest   # built by `docker compose build` (web)
     env_file: .env
     command: ["npm", "run", "db:migrate"]
     depends_on: { db: { condition: service_healthy } }
@@ -30,7 +30,7 @@ services:
     image: granth:latest
     restart: unless-stopped
     env_file: .env
-    ports: ["127.0.0.1:3000:3000"]   # Nginx/Caddy on the host terminates TLS
+    ports: ["127.0.0.1:${APP_PORT:-3000}:3000"]   # host port from APP_PORT in .env; Nginx/Caddy terminates TLS
     volumes: [appdata:/data]
     depends_on: { db: { condition: service_healthy } }
 
